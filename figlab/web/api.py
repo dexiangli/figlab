@@ -6,11 +6,9 @@
 from __future__ import annotations
 
 import copy
-import glob
 import json
 import os
 import re
-import shutil
 
 from .. import handoff, paths, project, pptx_out
 from ..archive import archive_index          # 只读旧归档列表，写入路径已停用
@@ -22,7 +20,7 @@ from ..render.engine import close, prepare, svg_string
 from ..render.export import export
 from ..creation import create_figure
 from ..spec.merge import (list_figures, load_spec,
-                          remove_figure, resolve_name, sanitize_base, save_spec)
+                          resolve_name, sanitize_base, save_spec)
 from ..spec.schema import validate
 from ..verify.report import verify
 
@@ -188,120 +186,16 @@ def add_figure(fig_id: str, preset: str = "inhouse",
     return {"ok": True, "id": fig_id, "checks": result["checks"], "project": project.snapshot()}
 
 
-def _force_rmtree(path: str) -> int:
-    """删掉整个目录并返回释放的字节数。
-
-    原始快照（datasets/<id>/raw/sources）是只读的，直接 rmtree 会抛
-    PermissionError，所以先把每个文件的只读位清掉再删。删不掉也不抛异常：
-    调用方只看「还在不在」，不能因为一个文件被占用就把整张图删一半。
-    """
-    total = 0
-    for dirpath, _dirnames, filenames in os.walk(path):
-        for name in filenames:
-            fp = os.path.join(dirpath, name)
-            try:
-                total += os.path.getsize(fp)
-            except OSError:
-                pass
-            try:
-                os.chmod(fp, 0o666)
-            except OSError:
-                pass
-    shutil.rmtree(path, ignore_errors=True)
-    return total
-
-
-def _datasets_in_use(except_ids: set[str] | None = None) -> set[str]:
-    """还有哪些数据集被别的图引用着；删图时要靠它判断能不能连带删数据。"""
-    skip = except_ids or set()
-    used: set[str] = set()
-    for p in glob.glob(os.path.join(paths.SPECS, "*.json")):
-        fid = os.path.basename(p)[:-5]
-        if fid in skip:
-            continue
-        try:
-            with open(p, encoding="utf-8") as fh:
-                spec = json.load(fh)
-        except (OSError, ValueError):
-            continue
-        ds = (spec.get("data") or {}).get("dataset")
-        if ds:
-            used.add(ds)
-    return used
-
-
-def _figure_files(fig_id: str) -> dict:
-    """一张图背后占着哪些磁盘文件：导出目录、数据集、台账。只算不删。"""
-    spec = None
-    if os.path.isfile(paths.spec_file(fig_id)):
-        try:
-            spec = load_spec(fig_id)
-        except Exception:                      # 规格坏了也要能删
-            spec = None
-    outdir = ""
-    if spec:
-        try:
-            outdir = paths.absolute((spec.get("export") or {}).get("dir") or "")
-        except (KeyError, ValueError):
-            outdir = ""
-    if not outdir:
-        outdir = os.path.join(paths.OUTPUTS, fig_id)
-    inside = os.path.abspath(outdir).startswith(os.path.abspath(paths.OUTPUTS) + os.sep)
-    ds = ((spec or {}).get("data") or {}).get("dataset") or ""
-    shared = bool(ds) and ds in _datasets_in_use({fig_id})
-    return {
-        "export_dir": outdir if (inside and os.path.isdir(outdir)) else "",
-        "dataset": "" if (not ds or shared) else ds,
-        "dataset_shared": ds if shared else "",
-        "history": os.path.join(paths.HISTORY, ds + ".json") if ds else "",
-    }
-
-
 def delete_plan(fig_id: str) -> dict:
-    """删除前给页面看的清单：哪些文件会跟着没，哪些因为是共用数据要留下。"""
-    if not os.path.isfile(paths.spec_file(fig_id)):
-        return {"ok": False, "error": "没有这张图"}
-    plan = _figure_files(fig_id)
-    return {"ok": True, "id": fig_id, **plan,
-            "exists": {
-                "export_dir": bool(plan["export_dir"]),
-                "dataset": bool(plan["dataset"]),
-                "history": bool(plan["history"] and os.path.isfile(plan["history"])),
-            }}
+    from ..trash import operation
+    return operation({"op": "trash-plan", "kind": "figure", "id": fig_id})
 
 
-def delete_figure(fig_id: str, purge: bool = False) -> dict:
-    """从项目树移除一张图。
-
-    purge=False（默认）：只摘条目与规格文件，数据集和导出件原样留在盘上。
-    purge=True：再把这张图独占的导出目录、数据集、台账一并删掉；数据集若还被
-    别的图引用，则保留数据，只删这张图自己的东西（清单见 delete_plan）。
-    """
-    plan = _figure_files(fig_id) if purge else {}
-    remove_figure(fig_id)
-    p = paths.spec_file(fig_id)
-    if os.path.isfile(p):
-        os.remove(p)
-    freed = {"bytes": 0, "dirs": [], "datasets": [], "kept": []}
-    if purge:
-        if plan.get("export_dir"):
-            freed["bytes"] += _force_rmtree(plan["export_dir"])
-            freed["dirs"].append(plan["export_dir"])
-        if plan.get("dataset"):
-            ddir = os.path.join(paths.DATASETS, plan["dataset"])
-            if os.path.isdir(ddir):
-                freed["bytes"] += _force_rmtree(ddir)
-                freed["datasets"].append(plan["dataset"])
-        if plan.get("dataset_shared"):
-            freed["kept"].append(plan["dataset_shared"])
-        if plan.get("history") and os.path.isfile(plan["history"]) and not plan.get("dataset_shared"):
-            freed["bytes"] += os.path.getsize(plan["history"])
-            os.remove(plan["history"])
-    return {"ok": True, "purged": bool(purge), "freed": freed,
-            "figures": figure_list(), "project": project.snapshot()}
+def delete_figure(fig_id: str, token=None) -> dict:
+    from ..trash import operation
+    return operation({"op": "trash", "kind": "figure", "id": fig_id, "token": token})
 
 
-# ------------------------------------------------------------------ 项目管理器
 def project_view() -> dict:
     return project.snapshot()
 
@@ -315,23 +209,15 @@ def project_op(body: dict) -> dict:
         out = project.rename_folder(body["id"], body.get("name", ""))
     elif op == "toggle-folder":
         out = project.toggle_folder(body["id"])
-    elif op == "delete-folder":
-        out = project.delete_folder(body["id"])
-        if body.get("purge"):
-            freed = {"bytes": 0, "datasets": [], "figures": []}
-            for fig_id in body.get("figures") or []:
-                r = delete_figure(fig_id, purge=True)
-                if r.get("purged"):
-                    freed["bytes"] += r["freed"]["bytes"]
-                    freed["datasets"] += r["freed"]["datasets"]
-                    freed["figures"].append(fig_id)
-            out["freed"] = freed
+    elif op in ("trash-plan", "trash"):
+        from ..trash import operation
+        return operation(body)
+    elif op in ("delete-folder", "delete-figure"):
+        return {"ok": False, "error": "请刷新页面，检查删除清单后再确认"}
     elif op == "move-figure":
         out = project.move_figure(body["id"], body["folder"])
     elif op == "rename-figure":
         out = project.rename_figure(body["id"], body.get("title", ""))
-    elif op == "delete-figure":
-        return delete_figure(body["id"], purge=bool(body.get("purge")))
     else:
         return {"ok": False, "error": "未知操作 %r" % op}
     out["project"] = project.snapshot()

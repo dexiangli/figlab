@@ -1,17 +1,19 @@
-# FigLab 2.0.2 · 本地科研绘图平台
+# FigLab 2.0.3 · 本地科研绘图平台
 
 用于在本机处理科研数据、绘制单图并复制矢量图到 PPT。图件保留源数据和工作副本的关联。个人处理模板在本机维护。
 Python 实现，前端为本地网页，五层之间以文件为契约，**不引入数据库、不联网、不需要 Node**。
 
 ## 开始使用
 
-从 [FigLab 2.0.2](https://github.com/dexiangli/figlab/releases/tag/FigLab2.0.2) 下载源码并解压。使用 Python 3.10 以上版本，推荐 3.12。Windows 双击 Start-FigLab.cmd，首次安装依赖需要联网。macOS 和 Linux 在独立虚拟环境里运行 python -m pip install -r requirements.txt 和 python run.py 8778。浏览器打开 http://127.0.0.1:8778/ 。也可以交给本机 AI 执行[部署提示词](DEPLOY_PROMPT.md)。
+从 [FigLab 2.0.3](https://github.com/dexiangli/figlab/releases/tag/FigLab2.0.3) 下载源码并解压。使用 Python 3.10 以上版本，推荐 3.12。Windows 双击 Start-FigLab.cmd，首次安装依赖需要联网。macOS 和 Linux 在独立虚拟环境里运行 python -m pip install -r requirements.txt 和 python run.py 8778。浏览器打开 http://127.0.0.1:8778/ 。也可以交给本机 AI 执行[部署提示词](DEPLOY_PROMPT.md)。
 
 **Windows 快捷方式** 服务运行时，双击根目录的 [FigLab.url](FigLab.url) 直接用默认浏览器打开本机制图台。可复制到各课题文件夹。它只打开网页，服务未启动时请先运行 Start-FigLab.cmd。
 
 单线模式下「预览 PPT 版」和「复制 PPT 矢量图」仅显示选中曲线，常规导出仍按保存的配置生成。新版紧凑写入 points.json，在支持压缩的 Windows 文件系统上自动尝试压缩至少 1 MiB 的点位文件。历史和成品保留，空间仍会随数据增加。
 
 首次选择风格后打开 [FSCV 公开示例及署名](datasets/fscv_demo/README.md)。点击「只看这条」临时预览，Esc 退出。「恢复全部曲线」显示所有曲线，不改变已排除的数据点。大图按需命中数据点，长工作表仅渲染可视窗口。
+
+**删除课题或单图** 确认前核对图名、独占数据集和路径。确认后，FigLab 将清单内的工作文件、独占数据集（含内部原始快照）、相关记录及匹配的导出件送到系统回收站，不再把图移到其他课题，也不另存副本。共享数据、外部原件、自定义交付目录和无法匹配的文件保留。清空系统回收站才会释放占用。文件被占用时可能仅完成部分回收，请核对回收站并重新检查清单。系统还原文件不会自动恢复项目树条目。
 
 **升级旧安装** 请重新下载，单独备份自己的数据和扩展。不要合并旧 Git 历史或从旧克隆推送。请停止转发旧安装包。新数据建议放到代码目录外，程序升级时保留数据根。不要上传自己的工作目录或含数据的 .figlab 项目。
 

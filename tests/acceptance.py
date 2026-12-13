@@ -47,3 +47,30 @@ with tempfile.TemporaryDirectory() as tmp:
                 subprocess.run(["node",str(ROOT/"tests/ui_smoke.mjs"),str(srv.server_port),"eis_wide"],check=True,timeout=300)
             finally:
                 srv.shutdown()
+
+    from unittest.mock import patch
+    from figlab import project
+    import json
+    folder = project.load()["figures"][0]["folder"]
+    request = dict(op="trash-plan", kind="folder", id=folder)
+    plan = api.project_op(request)
+    assert plan["ok"] and plan["datasets"] and plan["exports"], plan
+    stale = dict(request, op="trash", token=plan["token"])
+    other = project.new_folder("Other")["id"]
+    assert not api.project_op(stale)["ok"]
+    clone = dict(spec, id="shared")
+    clone["export"] = dict(spec["export"], base="other", dir="outputs/shared")
+    (root/"specs/shared.json").write_text(json.dumps(clone), encoding="utf8")
+    project.ensure("shared", folder=other)
+    plan = api.project_op(request)
+    assert not plan["datasets"] and plan["shared"]
+    commit = dict(request, op="trash", token=plan["token"])
+    with patch("figlab.trash.recycle", side_effect=OSError("busy")):
+        assert not api.project_op(commit)["ok"]
+        assert len(project.load()["figures"]) == 2
+    with patch("figlab.trash.recycle") as move:
+        result = api.project_op(commit)
+        assert result["ok"] and result["removed"] == ["eis_wide"], result
+        assert all(root in path.parents and "datasets" not in path.parts for path in move.call_args.args[0])
+        assert [f["id"] for f in project.load()["figures"]] == ["shared"]
+    print("Deletion: stale plan, shared data, failure and membership passed")

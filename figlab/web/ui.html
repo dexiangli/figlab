@@ -296,7 +296,7 @@
 </head>
 <body>
 <div class="top">
-  <span class="brand">FigLab 2.0.2</span>
+  <span class="brand">FigLab 2.0.3</span>
   <button id="overview" onclick="window.open('/overview.html?fig='+encodeURIComponent(S.fid||''),'_blank','noopener')">原始数据总览</button>
   <span class="sep"></span>
   <button id="addTab">+ 新图</button>
@@ -586,18 +586,15 @@
     <button>取消</button>
   </form>
 </dialog>
-<dialog id="delPicker" style="min-width:460px">
+<dialog id="delPicker" style="min-width:min(460px,90vw)">
   <form>
     <strong id="delHeading">删除</strong>
-    <div id="delList" style="margin:8px 0;font-size:12px;line-height:1.7;max-width:460px;word-break:break-all"></div>
-    <label style="display:block;margin-top:6px;font-size:12px"><input type="radio" name="delMode" value="remove" checked style="width:auto;margin:0 6px 0 0;vertical-align:-1px"> 只从项目树移除</label>
-    <p style="margin:2px 0 10px 20px;font-size:12px;opacity:.75">规格文件删掉，数据集与已导出的文件留在盘上。</p>
-    <label style="display:block;font-size:12px"><input type="radio" name="delMode" value="purge" style="width:auto;margin:0 6px 0 0;vertical-align:-1px"> 连源文件一起删掉</label>
-    <p id="delPurgeHint" style="margin:2px 0 10px 20px;font-size:12px;opacity:.75"></p>
+    <div id="delList" style="max-height:45vh;overflow:auto;margin:8px 0;font-size:12px;line-height:1.7;max-width:460px;word-break:break-all"></div>
+    <p>图件和独占数据移入系统回收站，不转移到其他课题。<br>仅处理清单内路径，外部原件和未匹配的文件保留。</p>
     <p id="delError" role="status" style="font-size:12px;color:#c0392b"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button type="button" id="delCancel">取消</button>
-      <button type="button" id="delOk" style="width:auto">删除</button>
+      <button type="button" id="delOk" class="danger" style="width:auto">移入回收站</button>
     </div>
   </form>
 </dialog>
@@ -886,7 +883,7 @@ function renderProject(){
       '<span class="pname">' + esc(f.name) + '</span>' +
       '<span class="ptype">' + figsIn(f.id).length + '</span>' +
       '<span class="pacts"><button data-act="rename" title="改文件夹名">✎</button>' +
-      '<button data-act="del" title="删除文件夹（里面的图退回第一个）">×</button></span>';
+      '<button data-act="del" title="删除课题、图件和独占数据">×</button></span>';
     row.querySelector('.caret').onclick = ev=>{ ev.stopPropagation();
       projOp({op:'toggle-folder', id:f.id}); };
     row.querySelector('.pname').onclick = ()=>{ P.sel = f.id; renderProject(); };
@@ -951,46 +948,42 @@ function fmtBytes(n){
   return (v / 1024 / 1024).toFixed(1) + ' MB';
 }
 /* 删除对话框：同一套界面服务「图」和「文件夹」，返回 'remove' / 'purge' / null。 */
-function askDelete(heading, items, purgeHint){
-  return new Promise(resolve=>{
-    const dlg = $('delPicker');
-    $('delHeading').textContent = heading;
-    $('delList').replaceChildren(...(items || []).map(t=>{
-      const row = document.createElement('div');
-      row.textContent = '· ' + t;
-      return row;
+async function deleteItem(kind,id,title){
+  const target={kind,id};
+  const dlg=$('delPicker'), ok=$('delOk'), cancel=$('delCancel');
+  try{
+    const plan=await post('/api/project',{...target,op:'trash-plan'});
+    if(!plan.ok) throw Error(plan.error);
+    $('delHeading').textContent='删除'+(kind==='folder'?'课题':'图')+'「'+title+'」？';
+    const rows=[...plan.titles.map(t=>'· '+t),'独占数据集（含原始快照） '+(plan.datasets.join('、')||'无'),
+      '保留共用数据集 '+(plan.shared.join('、')||'无'),'移入系统回收站的文件和目录',...plan.files];
+    $('delList').replaceChildren(...rows.map(t=>{
+      const row=document.createElement('div'); row.textContent=t; return row;
     }));
-    $('delPurgeHint').textContent = purgeHint || '导出目录与独占的数据集会一并删除，不可恢复。';
-    $('delError').textContent = '';
-    const first = dlg.querySelector('input[name=delMode][value=remove]');
-    if(first) first.checked = true;
-    let settled = false;
-    const finish = v => { if(settled) return; settled = true; dlg.close(); resolve(v); };
-    $('delOk').onclick = ()=>{
-      const m = dlg.querySelector('input[name=delMode]:checked');
-      finish(m ? m.value : 'remove');
+    $('delError').textContent='';
+    let busy=false;
+    dlg.oncancel=e=>{if(busy)e.preventDefault()};
+    cancel.onclick=()=>dlg.close();
+    ok.disabled=cancel.disabled=false;
+    ok.onclick=async()=>{
+      busy=true;ok.disabled=cancel.disabled=true;
+      try{
+        const res=await post('/api/project',{...target,op:'trash',token:plan.token});
+        if(!res.ok) throw Error(res.error);
+        clearTimeout(expTimer);clearTimeout(aimTimer);
+        const url=new URL(location.href);
+        if(!S.fid || res.removed.includes(S.fid))url.search='';
+        else url.search='?fig='+encodeURIComponent(S.fid);
+        history.replaceState(null,'',url);location.reload();
+      }catch(e){
+        busy=false;cancel.disabled=false;
+        $('delError').textContent=e.message+' 请关闭此窗口后重新检查。';
+      }
     };
-    $('delCancel').onclick = ()=> finish(null);
-    dlg.oncancel = ev=>{ ev.preventDefault(); finish(null); };
-    dlg.showModal();
-  });
+    dlg.showModal();$('delList').scrollTop=0;cancel.focus();
+  }catch(e){setStatus('无法删除：'+e.message)}
 }
-function deleteFolder(f){
-  const figs = figsIn(f.id);
-  askDelete('删除文件夹「' + f.name + '」？',
-            figs.map(fig => fig.title || fig.id).concat(figs.length ? [] : ['（空文件夹）']),
-            '只被这些图引用的数据集与它们的导出目录会一并删除，不可恢复；共用的数据保留。')
-  .then(mode=>{
-    if(!mode) return;
-    if(mode === 'remove'){ projOp({op:'delete-folder', id:f.id}); return; }
-    projOp({op:'delete-folder', id:f.id, purge:true, figures: figs.map(fig=>fig.id)})
-    .then(d=>{
-      const freed = (d && d.freed) || {};
-      setStatus('已删除文件夹，释放 ' + fmtBytes(freed.bytes) +
-                '，清掉 ' + ((freed.datasets||[]).length) + ' 个数据集');
-    });
-  });
-}
+function deleteFolder(f){return deleteItem('folder',f.id,f.name)}
 function renameFigure(fig){
   const v = prompt('这张图在项目管理器里显示的名字（不改导出文件名）：', fig.title || fig.id);
   if(v === null) return;
@@ -3090,36 +3083,7 @@ $('addTab').onclick = async ()=>{
   await loadFigure(id);
 };
 $('newSingle').onclick = () => { $('newWindow').close(); $('addTab').click(); };
-$('delTab').onclick = async ()=>{
-  if(!S.fid) return;
-  const id = S.fid;
-  let plan = {};
-  try { plan = await get('/api/figure/delete-plan?id=' + encodeURIComponent(id)); } catch(e){}
-  const title = (S.spec && S.spec.title) || id;
-  const items = ['规格文件 specs/' + id + '.json'];
-  if(plan.export_dir) items.push('导出目录 ' + plan.export_dir);
-  if(plan.dataset) items.push('数据集 ' + plan.dataset + '（只有这张图在用）');
-  if(plan.dataset_shared) items.push('数据集 ' + plan.dataset_shared + '（还有别的图在用，会保留）');
-  const mode = await askDelete('删除图「' + title + '」？', items,
-    plan.dataset ? '会删掉导出目录与数据集 ' + plan.dataset + '，不可恢复。'
-                 : '没有这张图独占的数据集，只会删掉导出目录。');
-  if(!mode) return;
-  const d = await post('/api/figure/delete', {id: id, purge: mode === 'purge'});
-  if(d.error){ $('delError').textContent = d.error; setStatus('删除失败：' + d.error); return; }
-  if(d.project){ P.tree = d.project; renderProject(); }
-  S.fid = (d.figures && d.figures.length) ? d.figures[0].id : null;
-  if(S.fid) await loadFigure(S.fid); else {
-    S.spec = null;
-    $('svgbox').replaceChildren();
-    $('hotlayer').replaceChildren();
-    await loadFigures(); setStatus('项目中暂无图');
-  }
-  if(mode === 'purge' && d.freed){
-    setStatus('已删除，释放 ' + fmtBytes(d.freed.bytes) +
-              ((d.freed.datasets||[]).length ? '，清掉数据集 ' + d.freed.datasets.join('、') : '') +
-              ((d.freed.kept||[]).length ? '；共用数据保留：' + d.freed.kept.join('、') : ''));
-  }
-};
+$('delTab').onclick=()=>{if(S.fid)deleteItem('figure',S.fid,S.spec?.title||S.fid)};
 
 /* ====================== 启动 ====================== */
 (async ()=>{

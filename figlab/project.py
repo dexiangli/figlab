@@ -168,25 +168,6 @@ def toggle_folder(fid: str) -> dict:
     return {"ok": True, "id": fid, "open": f["open"]}
 
 
-def delete_folder(fid: str) -> dict:
-    """删文件夹不删图：里面的图退回第一个文件夹（项目里不会凭空少东西）。"""
-    data = load()
-    if _folder(data, fid) is None:
-        return {"ok": False, "error": "没有这个文件夹：%s" % fid}
-    if len(data["folders"]) == 1:
-        return {"ok": False, "error": "只剩一个文件夹，不能删（先新建一个再接）"}
-    data["folders"] = [f for f in data["folders"] if f["id"] != fid]
-    keep = data["folders"][0]["id"]
-    moved = 0
-    for fig in data["figures"]:
-        if fig["folder"] == fid:
-            fig["folder"] = keep
-            moved += 1
-    save(data)
-    return {"ok": True, "moved": moved, "folder": keep}
-
-
-# ------------------------------------------------------------------ 给界面
 def snapshot() -> dict:
     """项目树：文件夹 + 图；图片带导出名与导出时间，界面直接显示不用再查。"""
     data = load()

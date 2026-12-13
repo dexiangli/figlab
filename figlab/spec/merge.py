@@ -290,11 +290,8 @@ def remove_figure(fig_id: str):
 
 
 def list_figures() -> list[dict]:
-    """页签列表；顺手剔掉规格文件已被删除的僵尸条目（自测图会留下这种）。"""
+    """页签列表；缺少规格时仅过滤显示，不改写项目树。"""
     data = project.load()
     alive = [f for f in data.get("figures", [])
              if os.path.isfile(paths.spec_file(f.get("id", "")))]
-    if len(alive) != len(data.get("figures", [])):
-        data["figures"] = alive
-        project.save(data)
     return alive

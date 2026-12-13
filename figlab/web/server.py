@@ -207,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, api.export_pptx(body["figure"], body))
             if p == "/api/figure/delete":
                 return self._send(200, api.delete_figure(body["id"],
-                                                         bool(body.get("purge"))))
+                                                         body.get("token")))
             if p == "/api/verify":
                 return self._send(200, api.reports(body["figure"]))
             if p == "/api/open-folder":

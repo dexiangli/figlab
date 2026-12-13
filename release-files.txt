@@ -52,6 +52,7 @@ figlab/spec/presets/generic.json
 figlab/spec/presets/inhouse.json
 figlab/spec/schema.py
 figlab/tasks.py
+figlab/trash.py
 figlab/verify/__init__.py
 figlab/verify/geometry.py
 figlab/verify/report.py
