@@ -4,6 +4,7 @@ AGENTS.md
 DEPLOY_PROMPT.md
 FigLab-Python.cmd
 FigLab.cmd
+FigLab.url
 LICENSE
 README.md
 Start-FigLab.cmd

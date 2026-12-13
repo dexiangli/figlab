@@ -22,12 +22,19 @@ PPT_PAGE = {"w_cm": 12.8, "h_cm": 8.0}
 PPT_LAYER = {"left": 17.0, "top": 17.0, "width": 68.0, "height": 65.0}
 
 
-def presentation_spec(spec: dict) -> dict:
+def presentation_spec(spec: dict, curve: str | None = None) -> dict:
     """Adapt any figure spec to the standardized 12.8 x 8.0 cm PPT layout."""
     s = copy.deepcopy(spec)
     data = s.setdefault("data", {})
     st = s.setdefault("style", {})
     axis = s.setdefault("axis", {})
+    if curve is not None:
+        if not any(row["curve"] == curve and row.get("include", True) for row in s["series"]):
+            raise ValueError("预览曲线不存在或已经隐藏，请重新选择")
+        for row in s["series"]:
+            row["include"] = row["curve"] == curve
+        if st.get("fscv_peak_table_curve") != curve:
+            st.pop("fscv_peak_table_curve", None)
 
     s["page"] = dict(PPT_PAGE)
     s["layer"] = dict(PPT_LAYER)
@@ -64,10 +71,10 @@ def presentation_spec(spec: dict) -> dict:
     return s
 
 
-def render_presentation_svg(fig_or_spec) -> str:
+def render_presentation_svg(fig_or_spec, curve=None) -> str:
     """Render standardized 12.8 x 8.0 cm SVG with outlined text paths for PPT."""
     spec = load_spec(fig_or_spec) if isinstance(fig_or_spec, str) else fig_or_spec
-    pspec = presentation_spec(spec)
+    pspec = presentation_spec(spec, curve)
     built = prepare(pspec)
     try:
         if pspec["style"].get("font_weight") == "bold":

@@ -30,6 +30,13 @@ with tempfile.TemporaryDirectory() as tmp:
     result = create_figure("eis_wide", "eis_20000101", kind="eis", source=str(source))
     assert result["ok"] and result["points"] == 324, result
     assert len(overview(fig="eis_wide")["curves"]) == 4
+    from figlab.render.presentation import load_spec, render_presentation_svg
+    spec = load_spec("eis_wide")
+    saved = (root/"specs/eis_wide.json").read_bytes()
+    name = spec["series"][1]["curve"]
+    assert render_presentation_svg(spec, name).count("-line-") == 1
+    assert render_presentation_svg(spec).count("-line-") == 4
+    assert (root/"specs/eis_wide.json").read_bytes() == saved
     report = api.re_render("eis_wide", full=True, interactive=False, deliver=True)
     assert report["ok"] and report["project_file"]["ok"], report
     print("Synthetic EIS: export and verification passed", flush=True)

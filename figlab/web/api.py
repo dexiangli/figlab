@@ -81,11 +81,11 @@ def get_figure(fig_id: str) -> dict:
     return out
 
 
-def figure_text(fig_id: str, ppt: bool = False) -> dict:
+def figure_text(fig_id: str, ppt: bool = False, curve=None) -> dict:
     spec = load_spec(fig_id)
     if ppt:
         from ..render.presentation import presentation_spec
-        spec = presentation_spec(spec)
+        spec = presentation_spec(spec, curve)
     built = prepare(spec)
     try:
         return {"ok": True, "items": built["plot_text"]}

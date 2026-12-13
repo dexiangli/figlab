@@ -296,7 +296,7 @@
 </head>
 <body>
 <div class="top">
-  <span class="brand">FigLab 2.0.1</span>
+  <span class="brand">FigLab 2.0.2</span>
   <button id="overview" onclick="window.open('/overview.html?fig='+encodeURIComponent(S.fid||''),'_blank','noopener')">原始数据总览</button>
   <span class="sep"></span>
   <button id="addTab">+ 新图</button>
@@ -374,7 +374,7 @@
           <span class="sw" id="aimSw"></span>
           <span class="nm" id="aimName"></span>
           <span class="n" id="aimCnt"></span>
-          <button id="aimFocus" title="临时聚焦，不改变保存和导出范围">只看这条</button>
+          <button id="aimFocus" title="仅对查看、PPT 预览和复制生效，普通文件导出仍用保存的曲线">只看这条</button>
           <button id="aimBox" class="mini" title="只对这一条线框选删点：点了以后拉个框，框里的点只从这条线剔除，别的线不受影响">删点</button>
           <button id="aimSheet" class="mini" title="跳到这条曲线的工作副本表格">表</button>
           <button id="aimClose" title="取消选择（Esc）">×</button>
@@ -723,28 +723,42 @@ $('copyFigure').onclick = async () => {
   const button = $('copyFigure');
   button.disabled = true;
   try {
-    const result = await post('/api/clipboard', {figure:S.fid});
+    const result = await post('/api/clipboard', {figure:S.fid,curve:S.aimFocus || null});
     if (!result.ok) throw new Error(result.error || '剪贴板写入失败');
     setStatus('12.8×8 cm PPT 矢量 SVG 已复制到剪贴板，可在 PPT 中直接 Ctrl+V 粘贴');
   } catch(error) {
     setStatus('系统剪贴板写入失败：' + error.message);
   } finally { button.disabled = false; }
 };
-let pptPreviewOn = false;
+let pptPreviewOn = false, editCanvas = null, previewRequest = 0;
+function leavePptPreview(){
+  previewRequest++;
+  if(!pptPreviewOn)return;
+  pptPreviewOn=false;
+  $('previewPpt').classList.remove('active');
+  $('hotlayer').hidden=false;
+  if(editCanvas)$('svgbox').replaceChildren(editCanvas);
+  editCanvas=null;
+  baseStageSize();fitView();paintAim();
+}
+function focusQuery(){
+  return S.aimFocus ? '&curve='+encodeURIComponent(S.aimFocus) : '';
+}
 $('previewPpt').onclick = async () => {
   if (!S.fid || !S.spec) return;
-  if (pptPreviewOn) { await loadFigure(S.fid); return; }
+  if (pptPreviewOn) { leavePptPreview();setStatus('已返回编辑视图');return; }
   await showPptPreview();
 };
 async function showPptPreview(){
-  const id = S.fid;
+  const id = S.fid, focus=S.aimFocus, request=++previewRequest;
   const button = $('previewPpt');
   button.disabled = true;
   try {
-    const r = await fetch('/api/svg?id=' + encodeURIComponent(id) + '&preview=1');
+    const r = await fetch('/api/svg?id=' + encodeURIComponent(id) + '&preview=1' + focusQuery());
     if (!r.ok) throw new Error((await r.json()).error || '无法生成预览');
     const svg = await r.text();
-    if (S.fid !== id) return;
+    if (S.fid !== id || focus!==S.aimFocus || request!==previewRequest) return;
+    if(!pptPreviewOn)editCanvas=$('svgbox').firstElementChild;
     pptPreviewOn = true;
     button.classList.add('active');
     $('svgbox').innerHTML = svg;
@@ -753,7 +767,7 @@ async function showPptPreview(){
     $('stage').style.width = w + 'px'; $('stage').style.height = h + 'px';
     $('svgbox').style.width = w + 'px'; $('svgbox').style.height = h + 'px';
     fitView();
-    setStatus('正在预览 12.8×8 cm PPT 版矢量图（点「复制 PPT 矢量图」直接复制，再点「预览 PPT 版」返回编辑态）');
+    setStatus((focus?'单线预览 · '+focus:'全部可见曲线')+' · 可复制当前 PPT 矢量图，再点预览返回');
   } catch(error) {
     setStatus('PPT 预览失败：' + error.message);
   } finally {
@@ -791,7 +805,7 @@ $('editPlotText').onclick = async () => {
   const button = $('editPlotText');
   button.disabled = true;
   try {
-    const mode = preview ? '&preset=ppt' : '';
+    const mode = preview ? '&preset=ppt'+focusQuery() : '';
     const result = await get('/api/figure-text?id=' + encodeURIComponent(id) + mode);
     if (!result.ok) throw new Error(result.error || '读取图中文字失败');
     if (id !== S.fid || preview !== pptPreviewOn) return;
@@ -1049,6 +1063,7 @@ function fitView(){
 let figureRequest=0;
 async function loadFigure(id){
   const request=++figureRequest;
+  previewRequest++;editCanvas=null;
   clearTimeout(aimTimer);
   clearTimeout(expTimer);
   pptPreviewOn = false;
@@ -2049,6 +2064,7 @@ function fillView(){
 }
 async function applyRender(d){
   if(!d || !d.ok){ setStatus('失败：' + ((d && d.problems) || []).join('；')); return; }
+  if(pptPreviewOn)leavePptPreview();
   if(d.spec) S.spec = d.spec;
   if(d.svg) $('svgbox').innerHTML = d.svg;
   if(d.points) S.points = d.points;
@@ -2347,6 +2363,7 @@ function paintAimBar(){
   bar.classList.add('show');
 }
 function setAim(curve){
+  if(pptPreviewOn)leavePptPreview();
   if(curve!==S.aimFocus) S.aimFocus=null;
   S.aim = curve || null;
   if(!S.aim){ S.aimFocus = null; S.aimPrevInc = null; }
@@ -2423,9 +2440,10 @@ $('aimSheet').onclick = () => {
 $('aimFocus').onclick = () => {
   if(!S.aim) return;
   if(S.aimFocus){setAim(null);setStatus('已退出单线预览');return}
+  if(pptPreviewOn)leavePptPreview();
   S.aimFocus=S.aim;
   paintAim();
-  setStatus('单线预览 · 不改变保存和导出范围，按 Esc 退出');
+  setStatus('单线预览 · PPT 预览和复制只含当前曲线，普通文件导出不变');
 };
 $('showAll').onclick = async () => {
   if(!S.spec) return;

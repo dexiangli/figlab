@@ -99,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
                 spec = board.figure_spec(fid)
                 if spec.get("kind") == "board":
                     return self._send(410, {"error": "工作台已改用单图"})
-                svg = presentation.render_presentation_svg(spec)
+                svg = presentation.render_presentation_svg(spec, q.get("curve", [None])[0])
                 att = None if q.get("preview") == ["1"] else (spec["export"]["base"] + ".svg")
                 return self._send(200, svg, "image/svg+xml", attachment=att)
             if p == "/api/figures":
@@ -111,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/figure":
                 return self._send(200, api.get_figure(q.get("id", ["fscv_demo"])[0]))
             if p == "/api/figure-text":
-                return self._send(200, api.figure_text(q["id"][0], ppt=q.get("preset") == ["ppt"]))
+                return self._send(200, api.figure_text(q["id"][0], ppt=q.get("preset") == ["ppt"], curve=q.get("curve", [None])[0]))
             if p == "/api/figure/delete-plan":
                 return self._send(200, api.delete_plan(q.get("id", [""])[0]))
             if p == "/api/table":
@@ -166,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
                 spec = board.figure_spec(body["figure"])
                 if spec.get("kind") == "board":
                     return self._send(410, {"error": "工作台已改用单图"})
-                svg = presentation.render_presentation_svg(spec)
+                svg = presentation.render_presentation_svg(spec, body.get("curve"))
                 clipboard.copy_svg(svg.encode("utf-8"))
                 return self._send(200, {"ok": True})
             # ?fast=1 或 body.fast：只渲染 SVG，不导出/不核验，供拖动与勾选即时反馈

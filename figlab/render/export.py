@@ -154,8 +154,22 @@ def export(built: dict, spec: dict) -> dict:
         "line_vertices": line_pts,
         "interpolated": connect == "smooth",
     }
-    with open(os.path.join(outdir, "points.json"), "w", encoding="utf-8") as fh:
-        json.dump(points_doc, fh, ensure_ascii=False, indent=2)
+    points_path = os.path.join(outdir, "points.json")
+    with open(points_path, "w", encoding="utf-8") as fh:
+        json.dump(points_doc, fh, ensure_ascii=False, separators=(",", ":"))
+    # Use transparent filesystem compression when available. The JSON contract stays unchanged.
+    if os.name == "nt" and os.path.getsize(points_path) >= 1024 * 1024:
+        import ctypes
+        import msvcrt
+        try:
+            with open(points_path, "r+b") as handle:
+                returned = ctypes.c_ulong()
+                ctypes.windll.kernel32.DeviceIoControl(
+                    ctypes.c_void_p(msvcrt.get_osfhandle(handle.fileno())),
+                    0x9C040, ctypes.byref(ctypes.c_ushort(1)), 2,
+                    None, 0, ctypes.byref(returned), None)  # FSCTL_SET_COMPRESSION
+        except (AttributeError, OSError):
+            pass
 
     geom_doc = {
         "figure": spec["id"], "dataset": spec["data"]["dataset"],
