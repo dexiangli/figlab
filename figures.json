@@ -1,0 +1,21 @@
+{
+  "figures": [
+    {
+      "preset": "inhouse",
+      "folder": "f_default",
+      "order": 1,
+      "id": "fscv_demo",
+      "title": "多巴胺 FSCV · 浓度系列",
+      "spec": "specs/fscv_demo.json"
+    }
+  ],
+  "version": 2,
+  "folders": [
+    {
+      "name": "FSCV 示例",
+      "open": true,
+      "order": 1,
+      "id": "f_default"
+    }
+  ]
+}

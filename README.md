@@ -1,2 +1,33 @@
-# figlab
-FigLab · Local scientific plotting and editable figures
+# FigLab 2.0.1 · 本地科研绘图平台
+
+用于在本机处理科研数据、绘制单图并复制矢量图到 PPT。图件保留源数据和工作副本的关联。个人处理模板在本机维护。
+Python 实现，前端为本地网页，五层之间以文件为契约，**不引入数据库、不联网、不需要 Node**。
+
+## 开始使用
+
+从 [FigLab 2.0.1](https://github.com/dexiangli/figlab/releases/tag/FigLab2.0.1) 下载源码并解压。使用 Python 3.10 以上版本，推荐 3.12。Windows 双击 Start-FigLab.cmd，首次安装依赖需要联网。macOS 和 Linux 在独立虚拟环境里运行 python -m pip install -r requirements.txt 和 python run.py 8778。浏览器打开 http://127.0.0.1:8778/ 。也可以交给本机 AI 执行[部署提示词](DEPLOY_PROMPT.md)。
+
+首次选择风格后打开 [FSCV 公开示例及署名](datasets/fscv_demo/README.md)。点击「只看这条」临时预览，Esc 退出。「恢复全部曲线」显示所有曲线，不改变已排除的数据点。大图按需命中数据点，长工作表仅渲染可视窗口。
+
+**升级旧安装** 请重新下载，单独备份自己的数据和扩展。不要合并旧 Git 历史或从旧克隆推送。请停止转发旧安装包。新数据建议放到代码目录外，程序升级时保留数据根。不要上传自己的工作目录或含数据的 .figlab 项目。
+
+## 用自然语言绘图
+
+把数据和要求交给你正在使用的 AI，例如「把同一批同类型的原始曲线放在一起，标出每个样品，再把指定的两组单独做成论文图」。模型负责解释实验和选择画法。FigLab 在本机保存工作表、单图和核验报告，不内置模型或上传数据。
+
+Windows 在安装目录运行 FigLab.cmd --describe --json 查看版本、目录、课题、谱型和单图参数。Mac 和 Linux 用 python scripts/new_figure.py 替代 FigLab.cmd。示例先只读检查，再保存可编辑图。
+
+    FigLab.cmd fscv_demo --fig example_a --folder "+示例" --dry-run --json
+    FigLab.cmd fscv_demo --fig example_a --folder "+示例" --no-export --json
+
+新数据支持文件、目录和 ZIP，指定 --kind 和 --id 谱型_YYYYMMDD。日期取实验日期。现有数据集从元数据识别类型。--folder 接受现有课题 ID 或名称，+名称 创建或复用。--options 接受单图 JSON 文件，如 {"style":{"line_width_pt":1.1}}。模型也可通过 Python 调用 figlab.creation.create_figure。需要新计算时由模型实现并验证，不能把不匹配的数据硬套到已有谱型。
+
+默认执行完整导出。ok=false 时查看 problems、verify_failures 或 error。若规格已保存，在原图修正后重试。单图成品按课题写到数据根/exports，未归档的图按图名存放。显式配置 FIGLAB_EXPORT_DIR 可以更换目录。
+
+**原始数据总览** 从当前单图打开，只读展示入库快照。可点任一缩略图单独查看、拖动放大横轴、悬停读取点序。不会应用后续工作表修改。仪器文件也可由本机助手在数据根的 overviews.json 登记独立分组，每组只使用一个来源目录和读取器。例如
+
+    {"run_a":{"title":"批次 A · CV","folder":"f_default","dataset":"cv_20000105","reader":"chi_cv"}}
+
+文件位于 datasets/<数据集>/raw/sources。chi_cv 读取带 Potential/V, Current/A 表头的 CHI CSV。yit10 仅适用已核对的 10 ms 计数格式（40 字节头、32 位小端计数、78 字节尾）。其他格式应先核实仪器定义。快照可能是处理过的数据，不等同于仪器文件。总览和论文单图分别保存与查看。
+
+**多人使用** 每位使用者配置自己的 FIGLAB_DATA_ROOT，保存本人的处理规则、实验数据和 style_settings.json。首次可选默认单栏粗体风格、其他方案或自定义。不同用户不要并发写同一个数据根。Windows 可用 FIGLAB_PYTHON 指向独立环境的 python.exe，或在程序目录 python.local.txt 写入该路径。都未指定时启动器使用 .venv。基础 Python 仍须保留。

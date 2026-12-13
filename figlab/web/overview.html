@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原始数据总览 · FigLab</title><link rel="stylesheet" href="/theme.css"><script src="/theme.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1550px;margin:auto;padding:18px}header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:20px;margin:0 auto 0 0}
+button,select,article{border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+select{max-width:100%}button:hover,button[aria-pressed=true]{border-color:var(--accent);background:var(--selected)}
+article{margin:14px 0;cursor:auto}canvas{display:block;width:100%;height:78px}#plot{height:44vh;min-height:300px;cursor:crosshair;touch-action:none}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(238px,1fr));gap:9px}#list button{text-align:left;overflow-wrap:anywhere;min-width:0}
+small,p{color:var(--muted)}#point{min-height:26px;font-variant-numeric:tabular-nums}b{display:block}#note{margin-bottom:0}strong{color:var(--warn)}
+</style><main><header><h1>原始数据总览</h1><select id="group" aria-label="数据组"></select><button id="reset">显示全部</button><a href="/" style="color:var(--accent)">制图台</a></header>
+<p id="note">正在读取数据…</p><article><nav><b id="summary"></b><small>拖动放大横轴 · 双击复位 · 点下方曲线单独查看</small></nav>
+<canvas id="plot"></canvas><div id="point" role="status"></div></article>
+<p>每张小图按自身范围显示，跨样品比较请看上方共用坐标。编号按文件或曲线顺序排列。</p><div id="list"></div></main>
+<script>
+const $=id=>document.getElementById(id), plot=$('plot'), params=new URLSearchParams(location.search);
+let data,chosen=-1,zoom=null,start=null,view,visible;
+const fmt=v=>Number(v.toPrecision(6)).toString(),num=i=>String(i+1).padStart(2,'0');
+function bounds(curves){
+ let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+ for(const c of curves)for(let i=0;i<c.x.length;i++){
+  l=Math.min(l,c.x[i]);r=Math.max(r,c.x[i]);b=Math.min(b,c.y[i]);t=Math.max(t,c.y[i]);
+ }
+ return [l,r,b,t];
+}
+function draw(canvas,curves,small=false){
+ const ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio;
+ canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);
+ let [l,r,b,t]=bounds(curves);
+ if(!small&&zoom)[l,r]=zoom;
+ if(l===r){l--;r++}if(b===t){b--;t++}
+ const pad=(t-b)*.04;t+=pad;b-=pad;
+ const left=small?4:84,right=w-(small?4:30),top=small?3:36,base=h-(small?3:52);
+ const X=x=>left+(x-l)/(r-l)*(right-left),Y=y=>base-(y-b)/(t-b)*(base-top);
+ if(!small){
+  view={X,Y,left,right,inv:x=>l+(x-left)*(r-l)/(right-left)};
+  ctx.font='12px Segoe UI';ctx.fillStyle=getComputedStyle(document.body).color;
+  ctx.fillText(data.axes[1],12,17);ctx.textAlign='center';ctx.fillText(data.axes[0],(left+right)/2,h-6);
+  ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue('--line');
+  for(let i=0;i<=4;i++){
+   const y=b+(t-b)*i/4,x=l+(r-l)*i/4;
+   ctx.textAlign='right';ctx.fillText(fmt(y),left-8,Y(y)+4,74);
+   ctx.textAlign='center';ctx.fillText(fmt(x),X(x),base+20,Math.min(60,(right-left)/4));
+   ctx.beginPath();ctx.moveTo(left,Y(y));ctx.lineTo(right,Y(y));ctx.stroke();
+  }
+ }
+ ctx.beginPath();ctx.rect(left,top,right-left,base-top);ctx.clip();
+ for(const c of curves){
+  ctx.strokeStyle=c.color;ctx.lineWidth=small?1:1.35;ctx.beginPath();
+  for(let i=0;i<c.x.length;i++)ctx.lineTo(X(c.x[i]),Y(c.y[i]));
+  if(c.x.length===1)ctx.arc(X(c.x[0]),Y(c.y[0]),2,0,Math.PI*2);
+  ctx.stroke();
+ }
+}
+function render(){
+ visible=chosen<0?data.curves:[data.curves[chosen]];
+ $('summary').textContent=(chosen<0?visible.length+' 条曲线':num(chosen)+' · '+visible[0].name)+'　'+visible.reduce((n,c)=>n+c.x.length,0).toLocaleString()+' 点';
+ $('point').textContent='移动指针查看最近的原始采样点';draw(plot,visible);
+ [...$('list').children].forEach((el,i)=>el.setAttribute('aria-pressed',chosen===i));
+}
+function pick(i){chosen=i;zoom=null;render()}
+function cards(){
+ $('list').replaceChildren();
+ data.curves.forEach((c,i)=>{
+  c.color='hsl('+((207+i*137.51)%360)+' 65% '+(document.documentElement.dataset.theme==='dark'?64:42)+'%)';
+  const el=document.createElement('button'),name=document.createElement('b'),mini=document.createElement('canvas'),meta=document.createElement('small');
+  name.textContent=num(i)+'  '+c.name;el.style.borderLeft='5px solid '+c.color;
+  const [l,r,b,t]=bounds([c]);meta.textContent=c.x.length+' 点 · Y '+fmt(b)+' 至 '+fmt(t);
+  el.append(name,mini,meta);
+  if(c.note){const mark=document.createElement('strong');mark.textContent=' · '+c.note;el.append(mark)}
+  el.onclick=()=>{pick(chosen===i?-1:i);plot.scrollIntoView({block:'center'})};
+  $('list').append(el);
+ });
+ redraw();
+}
+function redraw(){if(!data)return;render();document.querySelectorAll('#list canvas').forEach((c,i)=>draw(c,[data.curves[i]],true))}
+let frame;
+plot.onpointermove=e=>{
+ if(!view)return;const x=e.offsetX,y=e.offsetY;
+ cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
+  let best=Infinity,label='';
+  for(const c of visible)for(let i=0;i<c.x.length;i++){
+   const px=view.X(c.x[i]);if(px<view.left||px>view.right)continue;
+   const dist=(px-x)**2+(view.Y(c.y[i])-y)**2;
+   if(dist<best){best=dist;label=num(data.curves.indexOf(c))+' · '+c.name+'　#'+(c.index?.[i]??i+1)+'　'+data.axes[0]+' = '+c.x[i]+'　'+data.axes[1]+' = '+c.y[i]}
+  }
+  $('point').textContent=label;
+ });
+};
+plot.onpointerdown=e=>{if(view){start=e.offsetX;plot.setPointerCapture(e.pointerId)}};
+plot.onpointerup=e=>{
+ if(start!==null&&Math.abs(start-e.offsetX)>8){
+  const a=Math.max(view.left,Math.min(start,e.offsetX)),b=Math.min(view.right,Math.max(start,e.offsetX));
+  if(b>a){zoom=[view.inv(a),view.inv(b)];render()}
+ }start=null;
+};
+plot.ondblclick=()=>pick(chosen);$('reset').onclick=()=>pick(-1);window.onresize=redraw;
+$('group').onchange=()=>{params.set('id',$('group').value);location.search=params};
+fetch('/api/overview?'+params).then(r=>r.json()).then(d=>{
+ if(d.error)throw Error(d.error);data=d;
+ for(const [key,title] of Object.entries(d.choices))$('group').add(new Option(title,key,false,key===d.selected));
+ $('note').textContent=d.dataset+' · '+d.note+' · 只读，未平滑或剔除';cards();
+}).catch(e=>$('note').textContent=e.message);
+</script></html>
