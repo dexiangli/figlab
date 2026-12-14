@@ -47,6 +47,7 @@ figlab/render/text_editing.py
 figlab/spec/__init__.py
 figlab/spec/merge.py
 figlab/spec/preferences.py
+figlab/spec/presets/aqua.json
 figlab/spec/presets/dark_outline.json
 figlab/spec/presets/generic.json
 figlab/spec/presets/inhouse.json

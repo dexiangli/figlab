@@ -12,7 +12,7 @@ import re
 
 from .. import paths
 
-PRESET_NAMES = ("inhouse", "generic", "dark_outline")
+PRESET_NAMES = ("inhouse", "generic", "dark_outline", "aqua")
 FILLED_MARKERS = {"circle", "square", "triangle_up", "triangle_down"}
 # 明确的线符号 / 开口符号黑名单（规范 §三.5 / §八.4）
 FORBIDDEN_MARKERS = {"x", "X", "cross", "plus", "+", "star", "*", "diamond",

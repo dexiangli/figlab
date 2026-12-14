@@ -1,0 +1,75 @@
+{
+  "name": "aqua",
+  "label": "青蓝 · 加粗闭合框",
+  "page": {
+    "w_cm": 8.9,
+    "h_cm": 5.5
+  },
+  "layer": {
+    "left": 16,
+    "top": 9,
+    "width": 78,
+    "height": 73
+  },
+  "style": {
+    "font": "Arial",
+    "tick_pt": 7.5,
+    "title_pt": 8.5,
+    "axis_title_weight": "bold",
+    "font_weight": "bold",
+    "spines": "all",
+    "tick_dir": "in",
+    "grid": false,
+    "equal_aspect": false,
+    "fill_frame": true,
+    "line_width_pt": 1.02,
+    "marker_size_pt": 4.9,
+    "frame_line_width_pt": 0.55,
+    "ms_focus_fit": true,
+    "break_gaps": true,
+    "connect": "segment",
+    "inset_pt": 7,
+    "show_tick_marks": false
+  },
+  "axis": {
+    "x_title": "Z' (Ω)",
+    "y_title": "-Z'' (Ω)",
+    "x_from": null,
+    "x_to": null,
+    "x_inc": null,
+    "y_from": null,
+    "y_to": null,
+    "y_inc": null,
+    "auto_from_data": true,
+    "pad_frac": 0.05,
+    "snap_to_tick": true,
+    "zero_origin": false
+  },
+  "palette": [
+    "#E88460",
+    "#60C7AC",
+    "#15A8A4",
+    "#289BC2",
+    "#477AC2",
+    "#364C86",
+    "#ABC2CF",
+    "#415F97"
+  ],
+  "marker_cycle": [
+    "circle",
+    "square",
+    "triangle_up",
+    "triangle_down"
+  ],
+  "legend": {
+    "show": false,
+    "loc": "upper left"
+  },
+  "export": {
+    "dpi": 600,
+    "formats": [
+      "pdf"
+    ]
+  },
+  "note": "青蓝渐变，珊瑚色强调，四边细框。Arial 加粗，轴标题 8.5 pt，刻度 7.5 pt，图内标注 7 pt。"
+}

@@ -856,6 +856,77 @@ async function loadProject(){
 }
 function figsIn(fid){ return (P.tree.figures || []).filter(f => f.folder === fid); }
 $('projectSearch').oninput = renderProject;
+// A saved plate links its exported files to editable source windows.
+function openProjectPlate(plate){
+  if(!plate || !/^[\w-]+$/.test(plate.id)) return;
+  const dialog=document.createElement('dialog');
+  dialog.id='projectPlate';
+  dialog.style.cssText='width:min(1180px,94vw);max-height:92vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:inherit;padding:16px';
+  const bar=document.createElement('div'), links=document.createElement('div');
+  bar.style.cssText=links.style.cssText='display:flex;gap:7px;align-items:center;flex-wrap:wrap';
+  const heading=document.createElement('strong');
+  heading.textContent=plate.title;heading.style.marginRight='auto';bar.append(heading);
+  function button(target,label,action){
+    const b=document.createElement('button');b.textContent=label;b.onclick=action;target.append(b);return b;
+  }
+  const asset=ext=>'/api/plate?id='+encodeURIComponent(plate.id)+'&format='+ext;
+  const note=document.createElement('p');
+  note.style.cssText='font-size:13px;line-height:1.6;margin:10px 0 0';
+  note.textContent=plate.note||'';
+  const status=document.createElement('span');
+  status.setAttribute('role','status');
+  status.style.cssText='display:block;font-size:13px;margin-top:6px';
+  const nativePlate=!!plate.nativeClipboard;
+  async function plateBlob(ext,type){
+    const response=await fetch(asset(ext));
+    if(!response.ok)throw new Error('组图文件读取失败');
+    return new Blob([await response.arrayBuffer()],{type});
+  }
+  const copy=button(bar,'复制 PPT 矢量图',async()=>{
+    copy.disabled=true;
+    status.textContent='正在复制整张组图…';
+    try{
+      if(nativePlate){
+        const result=await post('/api/clipboard',{projectPlate:plate.id});
+        if(!result.ok)throw new Error(result.error||'复制失败');
+      }else{
+        if(!navigator.clipboard?.write || !window.ClipboardItem?.supports?.('image/svg+xml'))
+          throw new Error('当前浏览器不支持矢量复制');
+        await navigator.clipboard.write([new ClipboardItem({
+          'image/svg+xml':plateBlob('svg','image/svg+xml'),
+          'image/png':plateBlob('png','image/png')
+        })]);
+      }
+      status.textContent='已复制整张矢量组图，在 PowerPoint 中按 Ctrl+V 粘贴。';
+    }catch(error){
+      status.textContent=error.message+'。可下载 SVG 后插入 PowerPoint。';
+    }finally{copy.disabled=false;}
+  });
+  copy.id='copyProjectPlate';
+  copy.style.cssText='background:#176378;border-color:#176378;color:white;font-weight:600';
+  for(const [ext,type] of Object.entries({pdf:'application/pdf',svg:'image/svg+xml',png:'image/png',txt:'text/plain'})){
+    button(bar,ext==='txt'?'中英文图注':ext.toUpperCase(),async()=>{
+      try{
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(await plateBlob(ext,type));
+        a.download=plate.title+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      }catch{status.textContent='文件读取失败，请检查组图导出目录。'}
+    });
+  }
+  button(bar,'关闭',()=>dialog.close());
+  const img=document.createElement('img');img.alt=plate.title;img.src=asset('png');
+  img.style.cssText='display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;margin:12px auto;background:white';
+  links.append('打开来源单图');
+  for(const id of plate.sources||[]){
+    const src=P.tree.figures.find(item=>item.id===id && item.exists);
+    if(src)button(links,src.title,()=>{dialog.close();loadFigure(id);});
+  }
+  const info=document.createElement('small');
+  info.textContent='当前显示已导出的版本。修改来源单图后，组图需重新生成。';
+  dialog.append(bar,img,links,status,note,info);document.body.append(dialog);
+  dialog.onclose=()=>{dialog.remove();const url=new URL(location.href);url.searchParams.delete('plate');history.replaceState(null,'',url);};
+  dialog.showModal();
+}
 function renderProject(){
   const box = $('projTree'); if(!box) return;
   const scroll = box.scrollTop;
@@ -872,7 +943,8 @@ function renderProject(){
   (t.folders || []).forEach(f=>{
     const all = figsIn(f.id);
     const visible = all.filter(fig => matches([f.name, fig.title, fig.id, fig.spectrum_label].join(' ')));
-    if(terms.length && !visible.length && !matches(f.name)) return;
+    const plates=(f.plates||[]).filter(p=>matches([f.name,p.title,'组图'].join(' ')));
+    if(terms.length && !visible.length && !matches(f.name) && !plates.length) return;
     const row = document.createElement('div');
     row.className = 'pjrow' + (P.sel === f.id ? ' active' : '');
     row.title = f.name;
@@ -898,6 +970,12 @@ function renderProject(){
       if(id) projOp({op:'move-figure', id:id, folder:f.id});
     };
     box.appendChild(row);
+    if(f.open!==false || terms.length)for(const p of plates){
+      const btn=document.createElement('button');btn.dataset.plate=p.id;
+      btn.textContent='组图 · '+p.title;
+      btn.style.cssText='margin:5px 0 5px 14px;font-size:12px;max-width:calc(100% - 18px);white-space:normal';
+      btn.onclick=()=>openProjectPlate(p);box.append(btn);
+    }
     if(f.open !== false || terms.length) visible.forEach(fig => box.appendChild(figRow(fig)));
   });
   if(!(t.figures||[]).length){
@@ -3074,7 +3152,7 @@ $('projFile').onchange = async ()=>{
 $('addTab').onclick = async ()=>{
   const id = prompt('新图 ID（字母、数字、下划线）：','fig_' + Date.now().toString().slice(-5));
   if(!id) return;
-  const preset = prompt('预设：inhouse / generic / dark_outline','inhouse');
+  const preset = prompt('预设：inhouse / generic / dark_outline / aqua','inhouse');
   if(!preset) return;
   const d = await post('/api/figure/add',
                        {id:id, preset:preset, folder:P.sel || ''});
@@ -3104,6 +3182,7 @@ $('delTab').onclick=()=>{if(S.fid)deleteItem('figure',S.fid,S.spec?.title||S.fid
   if(pick) await loadFigure(pick);
   else setStatus('项目中暂无图，点「+ 新图」创建');
   // ?src=raw 直达原始快照视图，方便对照与截图核对
+  if(qs.has('plate'))openProjectPlate((P.tree?.folders||[]).flatMap(f=>f.plates||[]).find(p=>p.id===qs.get('plate')));
   if(qs.get('src') === 'raw') setSrc('raw');
   if(qs.get('layer')) $('layerToggle').click();   // ?layer=1 直接进图层模式
   if(qs.get('move')) $('moveToggle').click();     // ?move=1 直接进移线模式

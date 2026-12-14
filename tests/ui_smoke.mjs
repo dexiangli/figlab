@@ -98,6 +98,14 @@ async function main() {
   // 真实图可能在用（用户自己删过点），所以只比"跑测试前后有没有多出来"，
   // 不假设数据集是干净的。
   await waitFor("!!(S.sheet && S.sheet.data)", 15000);
+  if(await evaluate("!!document.querySelector('[data-plate=test_plate]')")){
+    await evaluate("document.querySelector('[data-plate=test_plate]').click()");
+    if(!await waitFor("document.querySelector('#projectPlate img')?.naturalWidth===80"))
+      throw Error("组图预览加载失败");
+    if(!await evaluate("!!document.querySelector('#copyProjectPlate')"))
+      throw Error("缺少 PPT 复制按钮");
+    await evaluate("document.querySelector('#projectPlate').close()");
+  }
   out.excludedBase = await evaluate(
     "(S.sheet.data && S.sheet.data.rows || []).filter(r=>String(r.include)!=='1').length");
   out.connectOrig = await evaluate("connectNow()");

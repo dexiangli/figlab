@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from pathlib import Path
 import socket
 import sys
 import threading
@@ -16,7 +18,7 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .. import __version__, handoff, paths
+from .. import __version__, handoff, paths, project
 from ..render import presentation
 from . import api, board, clipboard
 from ..spec import preferences
@@ -33,6 +35,19 @@ HEAVY_GET = {"/api/figure", "/api/figure-text", "/api/reports", "/api/svg"}
 HEAVY_POST = {"/api/figure/add", "/api/point", "/api/workbook", "/api/undo", "/api/redo",
               "/api/spec", "/api/export", "/api/curve-shift", "/api/pptx",
               "/api/project/open", "/api/clipboard", "/api/style-settings"}
+
+
+def plate_file(key, fmt):
+    """Resolve only the four exported files of a registered project plate."""
+    if fmt not in ("png", "svg", "pdf", "txt") or not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+        return None
+    if not any(item.get("id") == key for folder in project.load()["folders"]
+               for item in folder.get("plates", [])):
+        return None
+    path = Path(paths.out_dir(key)) / ("plate." + fmt)
+    if path.resolve() != Path(paths.OUTPUTS).resolve() / key / path.name or not path.is_file():
+        return None
+    return path
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -106,6 +121,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"figures": api.figure_list()})
             if p == "/api/project":
                 return self._send(200, api.project_view())
+            if p == "/api/plate":
+                fmt = q.get("format", ["png"])[0]
+                path = plate_file(q.get("id", [""])[0], fmt)
+                if not path:
+                    return self._send(404, {"error": "未找到组图文件"})
+                mime = "image/png" if fmt == "png" else "application/octet-stream"
+                return self._send(200, path.read_bytes(), mime)
             if p == "/api/pptx/list":
                 return self._send(200, api.pptx_list())
             if p == "/api/figure":
@@ -163,6 +185,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(403, {"error": "请在 FigLab 页面内配置"})
                 return self._send(200, preferences.save_settings(body))
             if p == "/api/clipboard":
+                if "projectPlate" in body:
+                    path = plate_file(body["projectPlate"], "svg")
+                    if not path:
+                        return self._send(404, {"error": "未找到组图 SVG"})
+                    svg = path.read_bytes()
+                    if b"<svg" not in svg[:2048]:
+                        return self._send(400, {"error": "组图 SVG 文件无效"})
+                    clipboard.copy_svg(svg)
+                    return self._send(200, {"ok": True})
                 spec = board.figure_spec(body["figure"])
                 if spec.get("kind") == "board":
                     return self._send(410, {"error": "工作台已改用单图"})

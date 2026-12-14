@@ -168,9 +168,29 @@ def toggle_folder(fid: str) -> dict:
     return {"ok": True, "id": fid, "open": f["open"]}
 
 
+def register_plate(folder, key, title, sources, note=""):
+    """Link a saved plate to existing source windows in this data root."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+        raise ValueError("无效的组图 ID")
+    data = load()
+    target = _folder(data, folder)
+    if not target or not sources or any(not _figure(data, fid) for fid in sources):
+        raise ValueError("请指定已有课题和来源图")
+    if _figure(data, key) or any(p["id"] == key for f in data["folders"]
+                                 if f != target for p in f.get("plates", [])):
+        raise ValueError("组图 ID 已被占用")
+    plate = dict(id=key, title=title, sources=list(sources), note=note)
+    target["plates"] = [p for p in target.get("plates", []) if p["id"] != key] + [plate]
+    save(data)
+    return plate
+
+
 def snapshot() -> dict:
     """项目树：文件夹 + 图；图片带导出名与导出时间，界面直接显示不用再查。"""
     data = load()
+    for folder in data["folders"]:
+        for plate in folder.get("plates", []):
+            plate["nativeClipboard"] = os.name == "nt"
     figs = []
     for fig in sorted(data["figures"], key=lambda x: int(x.get("order", 0))):
         item = dict(fig)

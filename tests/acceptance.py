@@ -40,6 +40,40 @@ with tempfile.TemporaryDirectory() as tmp:
     report = api.re_render("eis_wide", full=True, interactive=False, deliver=True)
     assert report["ok"] and report["project_file"]["ok"], report
     print("Synthetic EIS: export and verification passed", flush=True)
+    from figlab import project
+    from figlab.spec.merge import load_preset
+    from figlab.web.server import plate_file
+    from unittest.mock import patch, Mock
+    import io
+    import json
+    aqua = load_preset("aqua")
+    assert aqua["style"]["spines"] == "all" and aqua["style"]["tick_pt"] == 7.5
+    folder = project.load()["figures"][0]["folder"]
+    plate = root / "outputs" / "test_plate"
+    plate.mkdir()
+    svg = render_presentation_svg(spec).encode()
+    (plate / "plate.svg").write_bytes(svg)
+    from PIL import Image
+    Image.new("RGB", (80, 40), "white").save(plate / "plate.png")
+    assert plate_file("test_plate", "svg") is None
+    for title in ("Original", "Updated"):
+        project.register_plate(folder, "test_plate", title, ["eis_wide"])
+    entries = project.snapshot()["folders"][0]["plates"]
+    assert len(entries) == 1 and entries[0]["title"] == "Updated"
+    assert plate_file("test_plate", "svg").read_bytes() == svg
+    assert plate_file("../test_plate", "svg") is None
+    assert plate_file("test_plate", "json") is None
+    handler = Mock()
+    handler.path = "/api/clipboard"
+    body = json.dumps({"projectPlate": "test_plate"}).encode()
+    handler.rfile = io.BytesIO(body)
+    handler.headers = {"Content-Length": str(len(body)), "Content-Type": "application/json",
+                       "Host": "localhost", "Origin": "http://localhost"}
+    with patch("figlab.web.clipboard.copy_svg") as copy:
+        Handler._do_post(handler)
+        copy.assert_called_once_with(svg)
+        assert handler._send.call_args.args[0] == 200
+    print("Aqua preset, plate lookup, registration and vector clipboard passed")
     if "--browser" in sys.argv:
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as srv:
             threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -48,10 +82,6 @@ with tempfile.TemporaryDirectory() as tmp:
             finally:
                 srv.shutdown()
 
-    from unittest.mock import patch
-    from figlab import project
-    import json
-    folder = project.load()["figures"][0]["folder"]
     request = dict(op="trash-plan", kind="folder", id=folder)
     plan = api.project_op(request)
     assert plan["ok"] and plan["datasets"] and plan["exports"], plan
